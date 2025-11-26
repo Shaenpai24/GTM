@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DIGITAL TWIN: REACTOR UNIT-01 | Integrity Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0e1a;
+            background-image: 
+                linear-gradient(rgba(0, 255, 65, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 65, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+        
+        .mono {
+            font-family: 'Roboto Mono', monospace;
+        }
+        
+        .scada-panel {
+            background: linear-gradient(135deg, #0f1419 0%, #1a1f2e 100%);
+            border: 2px solid #1e3a4f;
+            box-shadow: 
+                0 0 20px rgba(0, 255, 65, 0.1),
+                inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+        
+        .status-indicator {
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+        
+        @keyframes pulse-glow {
+            0%, 100% { 
+                box-shadow: 0 0 10px #00ff41, 0 0 20px #00ff41;
+                opacity: 1;
+            }
+            50% { 
+                box-shadow: 0 0 20px #00ff41, 0 0 40px #00ff41;
+                opacity: 0.8;
+            }
+        }
+        
+        .critical-pulse {
+            animation: critical-flash 1s ease-in-out infinite;
+        }
+        
+        @keyframes critical-flash {
+            0%, 100% { 
+                box-shadow: 0 0 15px #ff0040, 0 0 30px #ff0040;
+                background-color: #ff0040;
+            }
+            50% { 
+                box-shadow: 0 0 25px #ff0040, 0 0 50px #ff0040;
+                background-color: #ff1050;
+            }
+        }
+        
+        .data-readout {
+            background: rgba(0, 255, 65, 0.05);
+            border: 1px solid rgba(0, 255, 65, 0.3);
+            font-family: 'Roboto Mono', monospace;
+            letter-spacing: 0.05em;
+        }
+        
+        .alert-border {
+            border: 2px solid #ff0040;
+            box-shadow: 0 0 20px rgba(255, 0, 64, 0.4);
+        }
+        
+        .safe-border {
+            border: 2px solid #00ff41;
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.3);
+        }
+        
+        .control-slider {
+            accent-color: #00ff41;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #00ff41 0%, #00cc33 100%);
+            color: #0a0e1a;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary:hover {
+            box-shadow: 0 0 25px rgba(0, 255, 65, 0.6);
+            transform: translateY(-2px);
+        }
+        
+        .btn-danger {
+            background: linear-gradient(135deg, #ff0040 0%, #cc0033 100%);
+            color: white;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            transition: all 0.3s;
+        }
+        
+        .btn-danger:hover {
+            box-shadow: 0 0 25px rgba(255, 0, 64, 0.6);
+            transform: translateY(-2px);
+        }
+        
+        .log-console {
+            background: #000;
+            border: 1px solid #00ff41;
+            color: #00ff41;
+            font-family: 'Roboto Mono', monospace;
+            font-size: 11px;
+            height: 150px;
+            overflow-y: auto;
+            padding: 10px;
+            line-height: 1.6;
+        }
+        
+        .log-console::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        .log-console::-webkit-scrollbar-track {
+            background: #0a0e1a;
+        }
+        
+        .log-console::-webkit-scrollbar-thumb {
+            background: #00ff41;
+            border-radius: 4px;
+        }
+        
+        .spinner {
+            border: 3px solid rgba(0, 255, 65, 0.3);
+            border-top: 3px solid #00ff41;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .header-glow {
+            text-shadow: 0 0 10px rgba(0, 255, 65, 0.8);
+        }
+        
+        .metric-card {
+            background: rgba(0, 0, 0, 0.6);
+            border-left: 4px solid #00ff41;
+        }
+        
+        .metric-card.critical {
+            border-left-color: #ff0040;
+        }
+    </style>
+</head>
+<body class="min-h-screen text-gray-100">
+    
+    <!-- Header -->
+    <header class="scada-panel border-b-4 border-cyan-900 p-4 mb-4">
+        <div class="container mx-auto">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="text-4xl">⚛️</div>
+                    <div>
+                        <h1 class="text-3xl font-bold header-glow mono tracking-wider">
+                            DIGITAL TWIN: REACTOR UNIT-01
+                        </h1>
+                        <p class="text-sm text-cyan-400 mono mt-1">
+                            Thermodynamic State Space Integrity Monitor v2.1
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-6">
+                    <div class="text-right">
+                        <div class="text-xs text-gray-500 mono uppercase">System Status</div>
+                        <div id="status" class="text-green-400 font-bold text-lg mono">OPERATIONAL</div>
+                    </div>
+                    <div id="status-indicator" class="w-4 h-4 bg-green-400 rounded-full status-indicator"></div>
+                    <div class="text-right">
+                        <div class="text-xs text-gray-500 mono uppercase">Integrity</div>
+                        <div id="integrity-display" class="text-2xl font-bold text-green-400 mono">---%</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <div class="container mx-auto px-4 pb-8">
+        <div class="grid grid-cols-12 gap-4">
+            
+            <!-- Left Panel: Simulation Control -->
+            <div class="col-span-12 lg:col-span-3">
+                <div class="scada-panel rounded-lg p-5 space-y-5">
+                    <div class="border-b border-cyan-900 pb-3">
+                        <h2 class="text-lg font-bold text-cyan-400 mono uppercase tracking-wider flex items-center">
+                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                            </svg>
+                            Simulation Control
+                        </h2>
+                    </div>
+                    
+                    <!-- Grid Resolution -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mono uppercase mb-2">
+                            Grid Resolution (K×K)
+                        </label>
+                        <div class="data-readout px-3 py-2 rounded text-center mb-2">
+                            <span id="k-value" class="text-green-400 text-xl font-bold">10</span>
+                        </div>
+                        <input type="range" id="k-slider" min="5" max="20" value="10" 
+                               class="w-full control-slider h-2 rounded cursor-pointer">
+                        <p class="text-xs text-gray-600 mt-1 mono">Manifold resolution</p>
+                    </div>
+                    
+                    <!-- RBF Centers -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mono uppercase mb-2">
+                            RBF Centers (M×M)
+                        </label>
+                        <div class="data-readout px-3 py-2 rounded text-center mb-2">
+                            <span id="m-value" class="text-green-400 text-xl font-bold">5</span>
+                        </div>
+                        <input type="range" id="m-slider" min="3" max="10" value="5" 
+                               class="w-full control-slider h-2 rounded cursor-pointer">
+                        <p class="text-xs text-gray-600 mt-1 mono">Basis complexity</p>
+                    </div>
+                    
+                    <!-- RBF Width -->
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-400 mono uppercase mb-2">
+                            RBF Width (σ)
+                        </label>
+                        <div class="data-readout px-3 py-2 rounded text-center mb-2">
+                            <span id="s-value" class="text-green-400 text-xl font-bold">0.3</span>
+                        </div>
+                        <input type="range" id="s-slider" min="0.1" max="1.0" step="0.1" value="0.3" 
+                               class="w-full control-slider h-2 rounded cursor-pointer">
+                        <p class="text-xs text-gray-600 mt-1 mono">Smoothness param</p>
+                    </div>
+                    
+                    <!-- Action Buttons -->
+                    <div class="border-t border-cyan-900 pt-4 space-y-3">
+                        <button id="run-btn" class="w-full btn-primary py-3 px-4 rounded-lg mono text-sm">
+                            <span id="btn-text">▶ Run Analysis</span>
+                            <div id="btn-spinner" class="spinner mx-auto hidden"></div>
+                        </button>
+                        
+                        <button id="fault-btn" class="w-full btn-danger py-3 px-4 rounded-lg mono text-sm">
+                            ⚠ Inject Sensor Fault
+                        </button>
+                    </div>
+                    
+                    <!-- Confidence Threshold -->
+                    <div class="border-t border-cyan-900 pt-4">
+                        <label class="block text-xs font-semibold text-gray-400 mono uppercase mb-2">
+                            Anomaly Threshold
+                        </label>
+                        <div class="data-readout px-3 py-2 rounded text-center mb-2">
+                            <span id="threshold-value" class="text-yellow-400 text-xl font-bold">95%</span>
+                        </div>
+                        <input type="range" id="threshold-slider" min="90" max="99" value="95" 
+                               class="w-full control-slider h-2 rounded cursor-pointer">
+                        <p class="text-xs text-gray-600 mt-1 mono">Detection sensitivity</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Center Panel: The Physics -->
+            <div class="col-span-12 lg:col-span-6">
+                <div class="scada-panel rounded-lg p-5 mb-4">
+                    <div class="flex items-center justify-between mb-3">
+                        <h3 class="text-lg font-bold text-cyan-400 mono uppercase tracking-wider">
+                            Reactor State Space
+                        </h3>
+                        <div class="text-xs text-gray-500 mono" id="timestamp">--</div>
+                    </div>
+                    <div id="plot-3d" class="bg-black rounded-lg border border-cyan-900" style="height: 500px;"></div>
+                    <div class="grid grid-cols-3 gap-2 mt-3">
+                        <div class="metric-card p-3 rounded">
+                            <div class="text-xs text-gray-500 mono uppercase">Core Temp</div>
+                            <div class="text-lg font-bold text-green-400 mono">300-800°C</div>
+                        </div>
+                        <div class="metric-card p-3 rounded">
+                            <div class="text-xs text-gray-500 mono uppercase">Pressure</div>
+                            <div class="text-lg font-bold text-green-400 mono">10-20 MPa</div>
+                        </div>
+                        <div class="metric-card p-3 rounded">
+                            <div class="text-xs text-gray-500 mono uppercase">Neutron Flux</div>
+                            <div class="text-lg font-bold text-green-400 mono">10¹³-10¹⁴</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- System Log -->
+                <div class="scada-panel rounded-lg p-5">
+                    <h3 class="text-sm font-bold text-cyan-400 mono uppercase tracking-wider mb-2">
+                        System Log
+                    </h3>
+                    <div id="log-console" class="log-console"></div>
+                </div>
+            </div>
+            
+            <!-- Right Panel: Diagnostics -->
+            <div class="col-span-12 lg:col-span-3">
+                <div class="scada-panel rounded-lg p-5 mb-4">
+                    <h3 class="text-sm font-bold text-cyan-400 mono uppercase tracking-wider mb-3">
+                        2D Safety Map
+                    </h3>
+                    <div id="plot-2d" class="bg-black rounded-lg border border-cyan-900" style="height: 300px;"></div>
+                </div>
+                
+                <div class="scada-panel rounded-lg p-5">
+                    <h3 class="text-sm font-bold text-cyan-400 mono uppercase tracking-wider mb-3">
+                        Likelihood Distribution
+                    </h3>
+                    <div id="plot-histogram" class="bg-black rounded-lg border border-cyan-900" style="height: 250px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentData = null;
+        let faultInjected = false;
+        
+        // Logging system
+        function addLog(message, type = 'info') {
+            const console = document.getElementById('log-console');
+            const timestamp = new Date().toLocaleTimeString();
+            const colors = {
+                info: '#00ff41',
+                warning: '#ffaa00',
+                error: '#ff0040',
+                success: '#00ffff'
+            };
+            const color = colors[type] || colors.info;
+            const entry = `<div style="color: ${color}">[${timestamp}] ${message}</div>`;
+            console.innerHTML += entry;
+            console.scrollTop = console.scrollHeight;
+        }
+        
+        // Update slider values
+        document.getElementById('k-slider').addEventListener('input', (e) => {
+            document.getElementById('k-value').textContent = e.target.value;
+        });
+        
+        document.getElementById('m-slider').addEventListener('input', (e) => {
+            document.getElementById('m-value').textContent = e.target.value;
+        });
+        
+        document.getElementById('s-slider').addEventListener('input', (e) => {
+            document.getElementById('s-value').textContent = e.target.value;
+        });
+        
+        document.getElementById('threshold-slider').addEventListener('input', (e) => {
+            document.getElementById('threshold-value').textContent = e.target.value + '%';
+            if (currentData) {
+                updateVisualization(currentData, parseInt(e.target.value));
+            }
+        });
+        
+        // Run GTM Analysis
+        async function runAnalysis(injectFault = false) {
+            const k = parseInt(document.getElementById('k-slider').value);
+            const m = parseInt(document.getElementById('m-slider').value);
+            const s = parseFloat(document.getElementById('s-slider').value);
+            
+            // UI feedback
+            document.getElementById('btn-text').classList.add('hidden');
+            document.getElementById('btn-spinner').classList.remove('hidden');
+            document.getElementById('status').textContent = 'COMPUTING';
+            document.getElementById('status').classList.remove('text-green-400');
+            document.getElementById('status').classList.add('text-yellow-400');
+            document.getElementById('status-indicator').classList.remove('bg-green-400', 'status-indicator');
+            document.getElementById('status-indicator').classList.add('bg-yellow-400');
+            
+            if (injectFault) {
+                addLog('⚠ INJECTING SENSOR FAULT SIMULATION...', 'warning');
+            } else {
+                addLog('▶ Initializing GTM analysis...', 'info');
+            }
+            
+            try {
+                const response = await fetch('/run_gtm', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ k, m, s, inject_fault: injectFault })
+                });
+                
+                const data = await response.json();
+                
+                if (data.error) {
+                    addLog('✖ ERROR: ' + data.error, 'error');
+                    return;
+                }
+                
+                currentData = data;
+                faultInjected = injectFault;
+                
+                addLog('✓ GTM model fitted successfully', 'success');
+                addLog(`Grid: ${k}×${k}, RBF Centers: ${m}×${m}`, 'info');
+                addLog(`Analyzing ${data.data_3d.length} telemetry vectors...`, 'info');
+                
+                const threshold = parseInt(document.getElementById('threshold-slider').value);
+                updateVisualization(data, threshold);
+                
+                document.getElementById('timestamp').textContent = data.timestamp;
+                document.getElementById('integrity-display').textContent = data.integrity_score + '%';
+                
+                if (data.integrity_score < 90) {
+                    document.getElementById('integrity-display').classList.remove('text-green-400');
+                    document.getElementById('integrity-display').classList.add('text-red-400');
+                    addLog('⚠ INTEGRITY COMPROMISED: ' + data.integrity_score + '%', 'error');
+                } else {
+                    document.getElementById('integrity-display').classList.remove('text-red-400');
+                    document.getElementById('integrity-display').classList.add('text-green-400');
+                    addLog('✓ System integrity: ' + data.integrity_score + '%', 'success');
+                }
+                
+                document.getElementById('status').textContent = 'OPERATIONAL';
+                document.getElementById('status').classList.remove('text-yellow-400');
+                document.getElementById('status').classList.add('text-green-400');
+                document.getElementById('status-indicator').classList.remove('bg-yellow-400');
+                document.getElementById('status-indicator').classList.add('bg-green-400', 'status-indicator');
+                
+            } catch (error) {
+                addLog('✖ CRITICAL ERROR: ' + error.message, 'error');
+                document.getElementById('status').textContent = 'ERROR';
+                document.getElementById('status').classList.add('text-red-400');
+            } finally {
+                document.getElementById('btn-text').classList.remove('hidden');
+                document.getElementById('btn-spinner').classList.add('hidden');
+            }
+        }
+        
+        document.getElementById('run-btn').addEventListener('click', () => runAnalysis(false));
+        document.getElementById('fault-btn').addEventListener('click', () => runAnalysis(true));
+        
+        function updateVisualization(data, threshold) {
+            // Validate data
+            if (!data || !data.log_likelihood || !data.data_3d || !data.data_2d) {
+                addLog('✖ Invalid data received from server', 'error');
+                console.error('Data structure:', data);
+                return;
+            }
+            
+            const logLikes = data.log_likelihood;
+            const percentile = threshold / 100;
+            const sortedLikes = [...logLikes].sort((a, b) => a - b);
+            const thresholdValue = sortedLikes[Math.floor(sortedLikes.length * (1 - percentile))];
+            
+            // Determine colors based on likelihood and fault injection
+            const colors = logLikes.map((ll, idx) => {
+                if (data.is_fault && data.is_fault[idx]) {
+                    return 'rgba(255, 0, 64, 0.9)';  // Injected faults: RED
+                } else if (ll < thresholdValue) {
+                    return 'rgba(255, 170, 0, 0.8)';  // Low likelihood: ORANGE
+                } else {
+                    return 'rgba(0, 255, 65, 0.6)';  // Normal: GREEN
+                }
+            });
+            
+            const sizes = logLikes.map((ll, idx) => {
+                if (data.is_fault && data.is_fault[idx]) return 8;
+                return ll < thresholdValue ? 6 : 3;
+            });
+            
+            // Count anomalies
+            const anomalyCount = logLikes.filter((ll, idx) => ll < thresholdValue || data.is_fault[idx]).length;
+            if (anomalyCount > 0) {
+                addLog(`⚠ Detected ${anomalyCount} anomalous state vectors`, 'warning');
+            }
+            
+            // 3D Plot with Safe Operating Envelope
+            const trace3d = {
+                x: data.data_3d.map(p => p[0]),
+                y: data.data_3d.map(p => p[1]),
+                z: data.data_3d.map(p => p[2]),
+                mode: 'markers',
+                type: 'scatter3d',
+                marker: {
+                    size: sizes,
+                    color: colors,
+                    line: {
+                        color: colors.map(c => c.includes('255, 0, 64') ? 'rgba(255, 0, 64, 1)' : 'rgba(0, 0, 0, 0.3)'),
+                        width: colors.map(c => c.includes('255, 0, 64') ? 2 : 0)
+                    }
+                },
+                name: 'Telemetry',
+                hovertemplate: 'Temp: %{x:.1f}°C<br>Pressure: %{y:.1f} MPa<br>Flux: %{z:.2e}<extra></extra>'
+            };
+            
+            // Safe Operating Envelope Mesh
+            const k = data.manifold_grid_size;
+            const meshI = [], meshJ = [], meshK = [];
+            
+            for (let i = 0; i < k - 1; i++) {
+                for (let j = 0; j < k - 1; j++) {
+                    const idx = i * k + j;
+                    meshI.push(idx);
+                    meshJ.push(idx + 1);
+                    meshK.push(idx + k);
+                    
+                    meshI.push(idx + 1);
+                    meshJ.push(idx + k + 1);
+                    meshK.push(idx + k);
+                }
+            }
+            
+            const traceMesh = {
+                x: data.manifold_3d.map(p => p[0]),
+                y: data.manifold_3d.map(p => p[1]),
+                z: data.manifold_3d.map(p => p[2]),
+                i: meshI,
+                j: meshJ,
+                k: meshK,
+                type: 'mesh3d',
+                opacity: 0.25,
+                color: 'rgba(138, 43, 226, 0.4)',
+                name: 'Safe Envelope',
+                hoverinfo: 'skip'
+            };
+            
+            const layout3d = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: '#000',
+                scene: {
+                    bgcolor: '#000',
+                    xaxis: { 
+                        title: 'Core Temp (°C)',
+                        gridcolor: 'rgba(0, 255, 65, 0.2)',
+                        color: '#00ff41'
+                    },
+                    yaxis: { 
+                        title: 'Pressure (MPa)',
+                        gridcolor: 'rgba(0, 255, 65, 0.2)',
+                        color: '#00ff41'
+                    },
+                    zaxis: { 
+                        title: 'Neutron Flux',
+                        gridcolor: 'rgba(0, 255, 65, 0.2)',
+                        color: '#00ff41',
+                        type: 'log'
+                    }
+                },
+                margin: { l: 0, r: 0, t: 0, b: 0 },
+                showlegend: false
+            };
+            
+            Plotly.newPlot('plot-3d', [trace3d, traceMesh], layout3d, {responsive: true});
+            
+            // 2D Safety Map
+            const trace2d = {
+                x: data.data_2d.map(p => p[0]),
+                y: data.data_2d.map(p => p[1]),
+                mode: 'markers',
+                type: 'scatter',
+                marker: {
+                    size: sizes.map(s => s + 2),
+                    color: colors,
+                    line: {
+                        color: colors.map(c => c.includes('255, 0, 64') ? 'rgba(255, 0, 64, 1)' : 'rgba(0, 0, 0, 0)'),
+                        width: 2
+                    }
+                },
+                hoverinfo: 'skip'
+            };
+            
+            const layout2d = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: '#000',
+                xaxis: { 
+                    gridcolor: 'rgba(0, 255, 65, 0.2)',
+                    showticklabels: false,
+                    color: '#00ff41'
+                },
+                yaxis: { 
+                    gridcolor: 'rgba(0, 255, 65, 0.2)',
+                    showticklabels: false,
+                    color: '#00ff41'
+                },
+                margin: { l: 20, r: 20, t: 10, b: 20 }
+            };
+            
+            Plotly.newPlot('plot-2d', [trace2d], layout2d, {responsive: true});
+            
+            // Histogram
+            const traceHist = {
+                x: logLikes,
+                type: 'histogram',
+                marker: {
+                    color: 'rgba(0, 255, 65, 0.6)',
+                    line: { color: '#00ff41', width: 1 }
+                },
+                nbinsx: 25
+            };
+            
+            const layoutHist = {
+                paper_bgcolor: 'rgba(0,0,0,0)',
+                plot_bgcolor: '#000',
+                xaxis: { 
+                    gridcolor: 'rgba(0, 255, 65, 0.2)',
+                    title: 'Log-Likelihood',
+                    color: '#00ff41',
+                    titlefont: { size: 10 }
+                },
+                yaxis: { 
+                    gridcolor: 'rgba(0, 255, 65, 0.2)',
+                    color: '#00ff41'
+                },
+                margin: { l: 40, r: 20, t: 10, b: 40 },
+                shapes: [{
+                    type: 'line',
+                    x0: thresholdValue,
+                    x1: thresholdValue,
+                    y0: 0,
+                    y1: 1,
+                    yref: 'paper',
+                    line: { color: '#ff0040', width: 2, dash: 'dash' }
+                }]
+            };
+            
+            Plotly.newPlot('plot-histogram', [traceHist], layoutHist, {responsive: true});
+        }
+        
+        // Initial log
+        addLog('═══════════════════════════════════════', 'info');
+        addLog('DIGITAL TWIN INTEGRITY MONITOR v2.1', 'success');
+        addLog('Reactor Unit-01 | Status: STANDBY', 'info');
+        addLog('═══════════════════════════════════════', 'info');
+        addLog('Awaiting analysis parameters...', 'info');
+    </script>
+</body>
+</html>
